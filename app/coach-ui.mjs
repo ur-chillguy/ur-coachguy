@@ -1,5 +1,5 @@
-import {isoDate,addDays,makeDraft,exportPreview,assertApproved,mergeActivities,normalizeActivities,reduceFromFeedback,activityStats,readiness} from "./coach-core.mjs";
-import {buildWorkoutZip} from "./coach-fit.mjs";
+import {isoDate,addDays,makeDraft,exportPreview,assertApproved,mergeActivities,normalizeActivities,reduceFromFeedback,activityStats,readiness} from "./coach-core.mjs?v=2.2.0";
+import {buildWorkoutZip} from "./coach-fit.mjs?v=2.2.0";
 const API="https://ur-coachguy-api.westerndotvoice.workers.dev", STORAGE="ur.coach.v2";
 const blank=()=>({feedback:[],activities:[],wellness:null,draft:null,audit:[],revision:0,targets:"open",pool:0,lastSync:null,match:{},demo:false});
 let data=blank();try{Object.assign(data,JSON.parse(localStorage.getItem(STORAGE)||"{}"))}catch{}
