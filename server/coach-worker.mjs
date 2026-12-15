@@ -10,18 +10,36 @@ class Failure extends Error { constructor(message,status=400){super(message);thi
 const validDate=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&!isNaN(Date.parse(d+"T00:00:00Z"))&&new Date(d+"T00:00:00Z").toISOString().slice(0,10)===d;
 const day=(d,n)=>new Date(Date.parse(d+"T00:00:00Z")+n*864e5).toISOString().slice(0,10);
 const num=(v)=>v!==null&&v!==""&&typeof v!=="boolean"&&Number.isFinite(Number(v))?Number(v):null;
-async function upstream(url,init={},label="Provider"){
-  let r;try{r=await fetch(url,{...init,redirect:"error",signal:AbortSignal.timeout(25000),cache:"no-store"});}catch{throw new Failure(label+" tidak dapat dihubungi",502)}
-  if(!r.ok)throw new Failure(label+" HTTP "+r.status+(r.status===401||r.status===403?" — cek key dan izin":r.status===429?" — limit API tercapai":""),r.status===429?429:r.status===401||r.status===403?401:502);
-  try{return await r.json()}catch{throw new Failure(label+" mengembalikan format yang tidak dikenali",502)}
+// Garmin's reference authenticator returns a plain-text JWT, not JSON.
+// Don't follow redirects or expose exception bodies (they may contain credentials).
+function networkReason(e){
+  const m=String(e?.message||"").toLowerCase(),n=String(e?.name||"");
+  if(n==="AbortError"||n==="TimeoutError"||/timeout|timed out|aborted/.test(m))return "timeout";
+  if(/dns|resolve|enotfound/.test(m))return "dns";
+  if(/tls|ssl|certificate/.test(m))return "tls";
+  if(/header/.test(m))return "header";
+  if(/connect|socket|network|fetch failed/.test(m))return "network";
+  return "fetch";
+}
+async function upstream(url,init={},label="Garmin",asText=false){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+  try{
+    let r;
+    try{r=await fetch(url,{...init,redirect:"manual",signal:controller.signal,cache:"no-store"});}
+    catch(e){throw new Failure(label+" tidak dapat dihubungi ["+networkReason(e)+"]",502)}
+    if(r.status>=300&&r.status<400)throw new Failure(label+" redirect HTTP "+r.status+" — dihentikan untuk keamanan",502);
+    if(!r.ok)throw new Failure(label+" HTTP "+r.status+(r.status===401||r.status===403?" — periksa key, izin dan masa berlaku":r.status===429?" — limit API tercapai":""),r.status===429?429:r.status===401||r.status===403?401:502);
+    try{return asText?await r.text():await r.json()}catch{throw new Failure(label+" mengembalikan format yang tidak dikenali",502)}
+  }finally{clearTimeout(timer)}
 }
 async function token(key){
-  const x=await upstream(TOKEN,{method:"POST",headers:{Authorization:"ApiKey "+key,Accept:"application/json"}},"Garmin token");
-  const t=x.access_token||x.accessToken||x.token||x.data?.access_token;
-  if(typeof t!=="string"||!t)throw new Failure("Format token Garmin belum dikenali; hubungi developer aplikasi",502);
+  const raw=await upstream(TOKEN,{method:"POST",headers:{Authorization:"ApiKey "+key,Accept:"*/*"}},"Garmin token",true);
+  let t=raw.trim();
+  if(t.startsWith("{")||t.startsWith('"')){try{const x=JSON.parse(t);t=typeof x==="string"?x:x?.access_token||x?.accessToken||x?.token||""}catch{t=""}}
+  if(typeof t!=="string"||!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(t))throw new Failure("Garmin token: respons bukan JWT yang valid",502);
   return t;
 }
-const garminGet=(t,path)=>upstream(GARMIN+path,{headers:{Authorization:"Bearer "+t,Accept:"application/json"}},"Garmin");
+const garminGet=(t,path)=>upstream(GARMIN+path,{headers:{Authorization:"Bearer "+t,Accept:"*/*"}},"Garmin");
 function activityRows(x){
   const rows=Array.isArray(x)?x:x?.activities??x?.activityList??x?.items;
   if(!Array.isArray(rows))throw new Failure("Format daftar aktivitas Garmin belum dikenali",502);
@@ -31,7 +49,7 @@ function activityRows(x){
   });
 }
 function wellnessOf(date,hrv,sleep,summary){
-  const h=hrv?.hrvSummary||hrv||{}, s=sleep?.dailySleepDTO||sleep||{}, u=summary?.userDailySummary||summary||{};
+  const h=hrv?.hrvSummary||hrv||{}, s=sleep?.dailySleepDTO||sleep||{}, u=summary?.data?.[0]||summary?.userDailySummary||summary||{};
   return {date,hrv:num(h.lastNightAvg??h.lastNightAverage),hrvBaseline:num(h.weeklyAvg),sleepSeconds:num(s.sleepTimeSeconds??s.sleepSeconds),rhr:num(u.restingHeartRate),rhrBaseline:num(u.lastSevenDaysAvgRestingHeartRate)};
 }
 async function garminSync(key,body){
@@ -45,7 +63,7 @@ async function garminSync(key,body){
     activities.push(...rows.filter(a=>a.startTimeLocal.slice(0,10)>=start&&a.startTimeLocal.slice(0,10)<=date));
     if(rows.length<100)break;if(offset===200)truncated=true;
   }
-  const endpoints=[["HRV","/hrv-service/hrv/"+date],["Sleep","/sleep-service/sleep/dailySleep?calendarDate="+date],["RHR","/usersummary-service/usersummary/daily?calendarDate="+date]];
+  const endpoints=[["HRV","/hrv-service/hrv/"+date],["Sleep","/sleep-service/sleep/dailySleep?date="+date],["RHR","/usersummary-service/v2/dailysummaries?startDate="+date+"&endDate="+date]];
   const parts=await Promise.allSettled(endpoints.map(([,p])=>garminGet(t,p)));
   const values=parts.map(p=>p.status==="fulfilled"?p.value:null);
   const warnings=parts.flatMap((p,i)=>p.status==="rejected"?[endpoints[i][0]+": data tidak tersedia"]:[]);
@@ -55,7 +73,7 @@ async function garminSync(key,body){
 export default {async fetch(req,env){
   const path=new URL(req.url).pathname,origin=req.headers.get("origin");
   const mcp=await routeMcp(req,env);if(mcp)return mcp;
-  if(path==="/health"&&req.method==="GET")return json({ok:true,version:"2.2-beta",garmin:"personal-read",ai:"mcp",mcp:true,paidAiEnabled:false});
+  if(path==="/health"&&req.method==="GET")return json({ok:true,version:"2.2.3-garmin-fix",garmin:"personal-read",ai:"mcp",mcp:true,paidAiEnabled:false});
   if(origin!==ORIGIN)return json({error:"Origin ditolak"},403);
   if(req.method==="OPTIONS")return json(null);
   if(req.method!=="POST")return json({error:"Method tidak didukung"},405);
@@ -65,7 +83,7 @@ export default {async fetch(req,env){
     if(!env.RATE)throw new Failure("Rate limit belum dikonfigurasi",503);
     const limit=await env.RATE.limit({key:req.headers.get("CF-Connecting-IP")||"unknown"});
     if(!limit.success)throw new Failure("Terlalu banyak permintaan",429);
-    const key=req.headers.get("x-user-key");
+    const key=req.headers.get("x-user-key")?.trim();
     if(!key||key.length<8||key.length>4096||/[\r\n]/.test(key))throw new Failure("Masukkan API key milik sendiri");
     if(!req.headers.get("content-type")?.includes("application/json"))throw new Failure("JSON diperlukan",415);
     if(Number(req.headers.get("content-length"))>MAX)throw new Failure("Request terlalu besar",413);
