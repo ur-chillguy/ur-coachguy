@@ -42,7 +42,7 @@ function validateProposal(snap,a){
 }
 async function mcp(req,env,row,isDemo){
  if(req.method!=="POST")return json({error:"Method not allowed"},405,{allow:"POST"});
- const b=await read(req),id=b.id,p=b.params||{},list=isDemo?tools.slice(0,2):tools;
+ const b=await read(req),id=b.id,p=b.params||{},list=(isDemo?tools.slice(0,2):tools).map(t=>({...t,securitySchemes:isDemo?[{type:"noauth"}]:[{type:"oauth2",scopes:[SCOPE]}]}));
  if(b.jsonrpc!=="2.0"||typeof b.method!=="string")return err(id,-32600,"Invalid Request");
  if(b.method==="initialize")return rpc(id,{protocolVersion:["2025-11-25","2025-06-18","2025-03-26"].includes(p.protocolVersion)?p.protocolVersion:"2025-11-25",capabilities:{tools:{}},serverInfo:{name:"ur.coachguy",version:"2.2-beta"}});
  if(b.method.startsWith("notifications/"))return new Response(null,{status:202,headers});
@@ -60,7 +60,7 @@ async function mcp(req,env,row,isDemo){
  const r=await q(env.DB,"UPDATE snapshots SET proposal=? WHERE owner=? AND payload=? AND expires>?",JSON.stringify(proposal),row.owner,row.payload,now()).run();
  return rpc(id,content({queued:r.meta.changes===1,applied:false,message:"Review the proposal in ur.coachguy."}));
 }
-const validRedirect=s=>{try{const u=new URL(s);return u.protocol==="https:"&&!u.username&&!u.password&&!u.hash&&!u.port&&["chatgpt.com","chat.openai.com","platform.openai.com","claude.ai","www.claude.ai"].includes(u.hostname)&&/callback/i.test(u.pathname)&&s.length<=500}catch{return false}};
+const validRedirect=s=>{try{const u=new URL(s);return u.protocol==="https:"&&!u.username&&!u.password&&!u.hash&&!u.port&&["chatgpt.com","chat.openai.com","platform.openai.com","claude.ai","www.claude.ai"].includes(u.hostname)&&((["chatgpt.com","chat.openai.com"].includes(u.hostname)&&(/^(?:\/connector\/oauth\/[A-Za-z0-9_-]+|\/connector_platform_oauth_redirect)$/.test(u.pathname)))||(["claude.ai","www.claude.ai"].includes(u.hostname)&&u.pathname==="/api/mcp/auth_callback"))&&s.length<=500}catch{return false}};
 const authMeta=()=>({issuer:HOST,authorization_endpoint:HOST+"/authorize",token_endpoint:HOST+"/token",registration_endpoint:HOST+"/register",response_types_supported:["code"],grant_types_supported:["authorization_code"],token_endpoint_auth_methods_supported:["none"],code_challenge_methods_supported:["S256"],scopes_supported:[SCOPE]});
 const resourceMeta=()=>({resource:HOST+"/mcp",authorization_servers:[HOST],scopes_supported:[SCOPE],bearer_methods_supported:["header"]});
 const deny=()=>json({error:"Authorization required"},401,{"www-authenticate":'Bearer resource_metadata="'+HOST+'/.well-known/oauth-protected-resource/mcp", scope="coach"'});
@@ -86,8 +86,8 @@ export async function routeMcp(req,env){
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(!env.DB||!env.RATE)fail("Service unavailable",503);
  const rate=await env.RATE.limit({key:req.headers.get("CF-Connecting-IP")||"unknown"});if(!rate.success)fail("Rate limit",429);
- if(p==="/mcp-demo")return mcp(req,env,null,true);
- if(p==="/mcp"){const row=await tokenRow(env.DB,bearer(req));if(!row)return deny();return mcp(req,env,row,false)}
+ if(p==="/mcp-demo")return await mcp(req,env,null,true);
+ if(p==="/mcp"){const row=await tokenRow(env.DB,bearer(req));if(!row)return deny();return await mcp(req,env,row,false)}
  if(p.startsWith("/pair/")){
   if(origin!==WEB||req.method!=="POST")fail("Origin or method denied",403);
   const k=bearer(req);if(!key(k))fail("Invalid owner key",401);const owner=await hash(k);
@@ -98,8 +98,7 @@ export async function routeMcp(req,env){
    await env.DB.batch([q(env.DB,"INSERT INTO snapshots(owner,payload,expires,proposal) VALUES(?,?,?,NULL) ON CONFLICT(owner) DO UPDATE SET payload=excluded.payload,expires=excluded.expires,proposal=NULL",owner,JSON.stringify(snap),expires),q(env.DB,"DELETE FROM tokens WHERE owner=? AND client='manual'",owner),q(env.DB,"INSERT INTO tokens(hash,owner,client,expires) VALUES(?,?,?,?)",await hash(readKey),owner,"manual",expires)]);
    return json({ok:true,expires,readKey});
   }
-  const row=await ownerRow(env.DB,k);if(!row)return json({error:"Snapshot not found or expired"},404);
-  if(p==="/pair/status")return json({expires:row.expires,snapshot:JSON.parse(row.payload),proposal:row.proposal?JSON.parse(row.proposal):null});
+  if(p==="/pair/status"){const row=await ownerRow(env.DB,k);if(!row)return json({error:"Snapshot not found or expired"},404);return json({expires:row.expires,snapshot:JSON.parse(row.payload),proposal:row.proposal?JSON.parse(row.proposal):null});}
   await env.DB.batch([q(env.DB,"DELETE FROM snapshots WHERE owner=?",owner),q(env.DB,"DELETE FROM tokens WHERE owner=?",owner),q(env.DB,"DELETE FROM auth_codes WHERE owner=?",owner)]);return json({ok:true});
  }
  if(p==="/register"&&req.method==="POST"){
