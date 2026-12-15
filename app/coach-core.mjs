@@ -209,7 +209,8 @@ export function schedulePreferences({today,sessions,preferences}){
    if(u.members.some(x=>endurance(x)&&same.some(y=>endurance(y))))return false;
    if(hasDemand&&same.some(x=>demanding(x)||x.type==="strength")||hasStrength&&same.some(demanding))return false;
    const before=daySlots.get(addDays(d,-1))||earlier.filter(x=>x.date===addDays(d,-1)),after=daySlots.get(addDays(d,1))||[];
-   if(hasDemand&&(before.some(demanding)||after.some(demanding)))return false;
+   const compatible=(other,offset)=>u.members.length===1&&first.type==="long"&&other.type==="long"&&["run","bike"].includes(first.sport)&&["run","bike"].includes(other.sport)&&first.sport!==other.sport&&addDays(sourceDate(first),offset)===sourceDate(other);
+   if(hasDemand&&(before.some(x=>demanding(x)&&!compatible(x,-1))||after.some(x=>demanding(x)&&!compatible(x,1))))return false;
    if(hasStrength&&after.some(x=>x.sport==="run"&&x.type==="long"))return false;
    if(u.members.some(x=>x.sport==="run"&&x.type==="long")&&before.some(x=>x.type==="strength"||x.type==="plyo"))return false;
    return true;
@@ -218,6 +219,7 @@ export function schedulePreferences({today,sessions,preferences}){
   u.members.forEach(x=>put(x,selected));
  }
  const restDates=dates.filter(d=>!daySlots.get(d).length);
+ for(const [sport,wanted] of [["run",p.longRun],["bike",p.longRide]])if(wanted!==null&&!items.some(x=>x.sport===sport&&x.type==="long")&&!already.some(x=>x.sport===sport&&x.type==="long"&&weekdayIndex(x.date)===wanted))warnings.push((sport==="run"?"Long run":"Long ride")+" pada "+WEEKDAYS[wanted]+" tidak tersedia dalam draft ini; tidak membuat sesi tambahan.");
  if(count>p.sessions||mins>budget)warnings.push("Sesi selesai/race yang tidak boleh diubah sudah melampaui preferensi; tidak ada tambahan sesi yang dipaksakan.");
  return {items:items.sort((a,b)=>a.date.localeCompare(b.date)),report:{preferences:p,omitted,warnings,restDates,plannedSessions:count,plannedMinutes:mins,completedSessions:already.length,completedMinutes:already.reduce((n,x)=>n+(x.min||0),0)}};
 }
