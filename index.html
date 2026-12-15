@@ -244,6 +244,26 @@ footer .legal{border-top:1px solid var(--line);padding-top:20px;display:grid;gap
 .bp .btn.ghost{color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
 @keyframes fade{from{opacity:0}}
 @keyframes rise{from{opacity:0;transform:translateY(16px)}}
+
+/* Training mode picker */
+#choose-app{max-width:min(880px,calc(100% - 28px));width:880px;padding:0;border:1px solid #ffffff30;border-radius:24px;background:#201f1a;color:#f5f5f2;box-shadow:0 25px 100px #0006}
+#choose-app::backdrop{background:#141512ad;backdrop-filter:blur(8px)}
+.mode-sheet{padding:30px;position:relative}
+.mode-sheet h2{font-size:clamp(30px,4vw,48px);line-height:1.07;margin:12px 0}
+.mode-sheet .intro{color:#bcbfb9;font-size:14px;margin:0 0 22px}
+.mode-sheet .close-picker{position:absolute;top:22px;right:22px;background:#ffffff0d;border:1px solid #ffffff24;color:#fff;width:37px;height:37px;border-radius:50%;font-size:20px}
+.mode-choices{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.mode-card{display:flex;flex-direction:column;text-decoration:none;color:#f5f5f2;border:1px solid #ffffff1f;background:#292b28;border-radius:18px;padding:24px;min-height:270px;transition:border-color .18s,transform .18s}
+.mode-card:hover{transform:translateY(-3px);border-color:#ffc81e}
+.mode-card .mode-icon{font:500 12px/1 var(--mono);color:#ffc81e;letter-spacing:.1em;margin-bottom:35px}
+.mode-card h3{font:600 23px/1.13 var(--sans);letter-spacing:-.03em;margin:0 0 12px}
+.mode-card p{font-size:14px;color:#c5c8c2;margin:0 0 18px}
+.mode-card .mode-action{margin-top:auto;display:flex;align-items:center;justify-content:space-between;border-top:1px solid #ffffff20;padding-top:16px;font-size:14px;font-weight:600}
+.mode-card.advanced{background:radial-gradient(ellipse at 100% 0%,#4c4421,#242b29 70%);border-color:#ffc81e69}
+.mode-card.advanced .mode-action{color:#ffc81e}
+.mode-note{font:400 12px/1.5 var(--sans);color:#bcbfb9;margin:18px 0 0}
+@media(max-width:620px){.mode-sheet{padding:22px 16px}.mode-choices{grid-template-columns:1fr}.mode-card{min-height:0;padding:18px}.mode-card .mode-icon{margin-bottom:16px}.mode-card h3{font-size:20px}.mode-sheet .close-picker{top:13px;right:13px}}
+
 </style>
 </head>
 <body>
@@ -257,10 +277,10 @@ footer .legal{border-top:1px solid var(--line);padding-top:20px;display:grid;gap
 <nav class="nav" aria-label="Utama">
   <a class="logo" href="#top" aria-label="ur.coachguy, ke atas"><svg><use href="#logo"/></svg><b>ur.coachguy</b></a>
   <div class="links"><a href="#cara-kerja">Cara kerja</a><a href="#pasang">Pasang</a><a href="#paket">Paket</a></div>
-  <a class="btn" href="app/">Buka app</a>
+  <a class="btn" href="app/?mode=manual" data-mode-picker>Buka Aplikasi</a>
 </nav>
 
-<a class="dock" href="app/" id="dock" aria-label="Buka app ur.coachguy">
+<a class="dock" href="app/?mode=manual" data-mode-picker id="dock" aria-label="Buka Aplikasi ur.coachguy">
   <img src="icons/icon-192.png" alt="">
   <span><b>ur.coachguy</b><small>Beta, gratis. Tanpa akun.</small></span>
   <span class="go" aria-hidden="true"><svg><use href="#arr"/></svg></span>
@@ -275,7 +295,7 @@ footer .legal{border-top:1px solid var(--line);padding-top:20px;display:grid;gap
     <div>
       <h1>Latihan yang membaca hasilmu, minggu demi minggu.</h1>
       <p class="lead">Jadwal lari, sepeda, renang, dan triathlon yang disusun dari datamu sendiri, lalu disesuaikan lagi setiap minggu dari sesi yang kamu catat.</p>
-      <div class="ctas"><a class="btn light" href="app/">Buka app</a><a class="btn ghost" href="#cara-kerja">Lihat cara kerjanya</a></div>
+      <div class="ctas"><a class="btn light" href="app/?mode=manual" data-mode-picker>Buka Aplikasi</a><a class="btn ghost" href="#cara-kerja">Lihat cara kerjanya</a></div>
       <div class="facts"><span>Lari, sepeda, renang, dan triathlon</span><span>Jadwal yang disesuaikan tiap minggu</span><span>Pace, watt, dan zona HR di tiap sesi</span></div>
       <div class="ph-m" style="margin-top:44px"><div class="phone"><img src="assets/shot-jadwal.jpg" alt="Tampilan jadwal mingguan di ur.coachguy" loading="eager"></div></div>
     </div>
@@ -361,7 +381,7 @@ footer .legal{border-top:1px solid var(--line);padding-top:20px;display:grid;gap
       <span class="pill" style="color:#D9D7CC">Download</span>
       <h2 id="pasang-h" style="margin-top:18px">Pasang di HP, tanpa toko aplikasi.</h2>
       <p class="lead">ur.coachguy bisa dipasang langsung dari browser. Ikonnya muncul di layar utama, terbuka layar penuh, dan tetap jalan saat sinyal hilang.</p>
-      <div style="display:flex;flex-wrap:wrap;gap:10px"><button class="btn light" id="instBtn" type="button">Pasang app<svg><use href="#arr"/></svg></button><a class="btn ghost" href="app/" style="color:#F5F5F2;box-shadow:inset 0 0 0 1px rgba(255,255,255,.5)">Buka di browser</a></div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px"><button class="btn light" id="instBtn" type="button">Pasang app<svg><use href="#arr"/></svg></button><a class="btn ghost" href="app/?mode=manual" data-mode-picker style="color:#F5F5F2;box-shadow:inset 0 0 0 1px rgba(255,255,255,.5)">Buka di browser</a></div>
       <p id="instHint" role="status"></p>
     </div>
     <div class="how2">
@@ -381,7 +401,7 @@ footer .legal{border-top:1px solid var(--line);padding-top:20px;display:grid;gap
         <div class="top"><h3>Free</h3><span class="pill">Trial</span></div>
         <div class="price">Rp0 <small>selama 1 bulan</small></div>
         <ul><li>Jadwal yang menyesuaikan hasil latihan</li><li>Pace, watt, dan zona HR di tiap sesi</li><li>Strength, plyometrics, dan mobility</li><li>Target makro harian</li><li>Level dan lencana</li></ul>
-        <a class="btn" href="app/">Mulai gratis</a>
+        <a class="btn" href="app/?mode=manual" data-mode-picker>Mulai gratis</a>
         <p class="note">Masa trial 1 bulan berlaku setelah beta selesai.</p>
       </article>
       <article class="plan dark">
@@ -410,14 +430,14 @@ footer .legal{border-top:1px solid var(--line);padding-top:20px;display:grid;gap
   <div class="wrap in">
     <h2 id="final-h">Mulai dari minggu pertama.</h2>
     <p>Gratis selama beta. Data tersimpan di HP-mu sendiri.</p>
-    <a class="btn" href="app/">Buka app</a>
+    <a class="btn" href="app/?mode=manual" data-mode-picker>Buka Aplikasi</a>
   </div>
 </section>
 
 <footer>
   <div class="wrap"><div class="card2">
     <div><a class="logo" href="#top"><svg><use href="#logo"/></svg><b>ur.coachguy</b></a><p class="tag2">Latihan yang membaca hasilmu.</p></div>
-    <div class="cols"><a href="app/">Buka app</a><a href="#cara-kerja">Cara kerja</a><a href="#pasang">Pasang app</a><a href="#paket">Paket</a></div>
+    <div class="cols"><a href="app/?mode=manual" data-mode-picker>Buka Aplikasi</a><a href="#cara-kerja">Cara kerja</a><a href="#pasang">Pasang app</a><a href="#paket">Paket</a></div>
     <div><a class="igb" href="https://instagram.com/ur.chillguy" target="_blank" rel="noopener noreferrer">Instagram<svg><use href="#out"/></svg></a></div>
     <div class="legal"><span>ur.coachguy adalah alat bantu perencanaan latihan, bukan layanan medis. Kalau punya kondisi kesehatan atau keluhan nyeri, konsultasikan dengan dokter sebelum memulai atau menaikkan intensitas.</span><span>© 2026 ur.chillguy. Versi beta.</span></div>
   </div></div>
@@ -494,5 +514,36 @@ footer .legal{border-top:1px solid var(--line);padding-top:20px;display:grid;gap
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && !bp.hidden) hide(); if (e.key === 'Tab' && !bp.hidden) { const f = [...bp.querySelectorAll('a,button')]; const i = f.indexOf(document.activeElement); if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); } } });
 })();
 </script>
+
+<dialog id="choose-app" aria-labelledby="choose-title">
+ <div class="mode-sheet">
+  <button class="close-picker" type="button" aria-label="Tutup pilihan">×</button>
+  <span class="pill" style="color:#ffc81e"><i></i>Choose your training mode</span>
+  <h2 id="choose-title">Satu tujuan.<br>Dua cara berlatih.</h2>
+  <p class="intro">Pilih mode yang sesuai dengan kebutuhan latihanmu.</p>
+  <div class="mode-choices">
+   <a class="mode-card" href="app/?mode=manual">
+    <span class="mode-icon">01 / CLASSIC</span>
+    <h3>Manually Generated Training</h3>
+    <p>Planner original: program lari, sepeda, renang dan triathlon, pencatatan latihan, strength dan nutrisi.</p>
+    <span class="mode-action">Buka manual planner <span>↗</span></span>
+   </a>
+   <a class="mode-card advanced" href="app/?mode=advanced">
+    <span class="mode-icon">02 / CONNECTED · BETA</span>
+    <h3>Advanced AI Feature Training</h3>
+    <p>Garmin Data Hub, adaptive recovery, workout FIT, dan personal AI melalui MCP. Tanpa AI API berbayar.</p>
+    <span class="mode-action">Buka advanced cockpit <span>↗</span></span>
+   </a>
+  </div>
+  <p class="mode-note">Kedua mode menggunakan planner dasar yang sama. Fitur Advanced menyimpan draft terpisah; perubahan harus disetujui.</p>
+ </div>
+</dialog>
+<script>
+(()=>{const d=document.getElementById("choose-app"),close=d.querySelector(".close-picker");let trigger=null;
+document.querySelectorAll("[data-mode-picker]").forEach(a=>a.addEventListener("click",e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0||typeof d.showModal!=="function")return;e.preventDefault();trigger=a;if(!d.open)d.showModal();close.focus()}));
+close.addEventListener("click",()=>d.close());d.addEventListener("click",e=>{if(e.target===d)d.close()});d.addEventListener("close",()=>trigger?.focus());
+})();
+</script>
+
 </body>
 </html>
