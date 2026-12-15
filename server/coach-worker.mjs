@@ -1,3 +1,4 @@
+import {routeMcp} from "./coach-mcp.mjs";
 // Stateless personal-use relay. All credentials belong to the requesting user.
 // Never log request bodies, keys, provider responses or personal fitness data.
 const ORIGIN="https://ur-chillguy.github.io";
@@ -53,7 +54,8 @@ async function garminSync(key,body){
 }
 export default {async fetch(req,env){
   const path=new URL(req.url).pathname,origin=req.headers.get("origin");
-  if(path==="/health"&&req.method==="GET")return json({ok:true,version:"2.1-beta-no-paid-ai",garmin:"personal-read",ai:"external-mcp-planned",paidAiEnabled:false});
+  const mcp=await routeMcp(req,env);if(mcp)return mcp;
+  if(path==="/health"&&req.method==="GET")return json({ok:true,version:"2.2-beta",garmin:"personal-read",ai:"mcp",mcp:true,paidAiEnabled:false});
   if(origin!==ORIGIN)return json({error:"Origin ditolak"},403);
   if(req.method==="OPTIONS")return json(null);
   if(req.method!=="POST")return json({error:"Method tidak didukung"},405);
