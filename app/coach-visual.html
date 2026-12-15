@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; connect-src https://cdn.jsdelivr.net; img-src data:; base-uri 'none'; form-action 'none'"><title>Training orbit</title><style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}body{display:grid;place-items:center}#fallback{position:absolute;width:min(63%,230px);aspect-ratio:1;border:1px solid #ffc81e66;border-radius:50%;transform:rotate(-24deg) scaleY(.77);box-shadow:0 0 30px #ffc81e20,inset 0 0 35px #ffc81e16}#fallback:before,#fallback:after{content:"";position:absolute;inset:12%;border:1px solid #ffc81e88;border-radius:50%}#fallback:after{inset:27%;background:radial-gradient(circle,#ffc81e4d,transparent 65%)}canvas{position:absolute;inset:0;display:block}
+</style></head><body><div id="fallback" aria-hidden="true"></div><script type="module">
+(async()=>{try{
+const THREE=await import("https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js");
+const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:"low-power"});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setClearColor(0,0);document.body.append(renderer.domElement);
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(38,1,.1,40);camera.position.set(0,1.2,6.6);camera.lookAt(0,0,0);
+const group=new THREE.Group();scene.add(group);group.rotation.set(.34,-.4,-.27);
+const ringMat=new THREE.MeshStandardMaterial({color:0xffc81e,metalness:.75,roughness:.32,emissive:0x987000,emissiveIntensity:.22});
+const mutedMat=new THREE.MeshStandardMaterial({color:0x626d74,metalness:.7,roughness:.5});
+const curveMat=new THREE.MeshBasicMaterial({color:0xffdb63,transparent:true,opacity:.42});
+for(let i=0;i<3;i++){const ring=new THREE.Mesh(new THREE.TorusGeometry(1.1+i*.21,.032-i*.006,10,112),i===1?mutedMat:ringMat);ring.rotation.set(.28+i*.56,i*.38,0);group.add(ring)}
+const sphere=new THREE.Mesh(new THREE.IcosahedronGeometry(.76,2),new THREE.MeshStandardMaterial({color:0x131a1d,metalness:.5,roughness:.4,flatShading:true}));group.add(sphere);
+const wire=new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(.775,2)),new THREE.LineBasicMaterial({color:0xe7bd55,transparent:true,opacity:.22}));group.add(wire);
+for(let i=0;i<32;i++){const a=i/32*Math.PI*2;const tick=new THREE.Mesh(new THREE.BoxGeometry(.018,i%4===0?.12:.055,.018),i%4===0?ringMat:curveMat);tick.position.set(Math.cos(a)*1.63,Math.sin(a)*1.63,0);tick.rotation.z=a-Math.PI/2;group.add(tick)}
+const dot=new THREE.Mesh(new THREE.SphereGeometry(.075,14,10),new THREE.MeshBasicMaterial({color:0xffed9a}));group.add(dot);
+scene.add(new THREE.AmbientLight(0xffffff,1.65));const light=new THREE.DirectionalLight(0xffe6a2,3.1);light.position.set(3,4,5);scene.add(light);const fill=new THREE.DirectionalLight(0x7aa2cc,1.8);fill.position.set(-3,-2,1);scene.add(fill);
+function size(){const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()}
+size();addEventListener("resize",size);document.getElementById("fallback").style.display="none";
+const reduce=matchMedia("(prefers-reduced-motion: reduce)");let prev=0,active=0;function draw(time){if(time-prev<32&&!reduce.matches)return;const delta=prev?Math.min(60,time-prev):0;prev=time;if(!reduce.matches)active+=delta;const t=active*.00032;group.rotation.y=-.4+Math.sin(t)*.42;group.rotation.z=-.27+Math.sin(t*.7)*.13;dot.position.set(Math.cos(t*2)*1.52,Math.sin(t*2)*1.52,0);renderer.render(scene,camera)}
+function run(){renderer.setAnimationLoop(document.hidden||reduce.matches?null:draw);if(reduce.matches)draw(performance.now())}
+document.addEventListener("visibilitychange",run);reduce.addEventListener?.("change",run);draw(100);run();
+}catch{ /* CSS orbit stays visible if WebGL/CDN is unavailable. */ }})();
+</script></body></html>
