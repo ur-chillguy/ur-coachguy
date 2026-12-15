@@ -43,8 +43,10 @@ export function readiness({today,feedback=[],wellness=null,logs=[]}) {
   const easier=quality.length>=3&&quality.every(x=>x.rpe<x.target[0])&&fresh&&sleep!==null&&sleep>=25200&&hrv!==null&&baseline!==null&&baseline>0&&hrv>=baseline*.9&&resting!==null&&rhrBase!==null&&resting<rhrBase+5;
   return {status:easier?"good":fresh?"stable":"unknown",flags:[easier?"Tiga atau lebih sesi terasa lebih ringan, dengan recovery stabil":fresh?"Tidak ada sinyal penurunan yang tersedia":"Data recovery belum cukup; jangan menaikkan beban"],action:easier?"progress":"hold"};
 }
-export function makeDraft({today,sessions,feedback=[],wellness=null,logs=[],revision=0}) {
+export function makeDraft({today,sessions,feedback=[],wellness=null,logs=[],revision=0,preferences=null}) {
   const last=addDays(today,6), r=readiness({today,feedback,wellness,logs});
+  const scheduled=preferences?schedulePreferences({today,sessions,preferences}):null;
+  if(scheduled)sessions=scheduled.items;
   let reduced=false, progressed=false;
   const items=sessions.filter(s=>s.date>=today&&s.date<=last&&!s.completed).sort((a,b)=>a.date.localeCompare(b.date)).map(s=>{
     const item={...s,originalMinutes:s.min,originalType:s.type,change:null};
@@ -52,12 +54,12 @@ export function makeDraft({today,sessions,feedback=[],wellness=null,logs=[],revi
     if(r.action==="reduce" && !s.race && ["run","bike","swim"].includes(s.sport) && s.date<=addDays(today,1) && s.min>=15) {
       reduced=true; return {...item,min:Math.min(40,Math.max(10,Math.floor(s.min*.6/5)*5)),type:"recovery",title:"Recovery "+s.sport,change:"Kurangi beban setelah feedback/recovery",summary:null,steps:[],xrpe:[2,3]};
     }
-    if(r.action==="progress"&&!progressed&&!s.race&&["run","bike"].includes(s.sport)&&s.type==="easy"&&s.ph!=="taper"&&s.min>=25) {
+    if(!scheduled&&r.action==="progress"&&!progressed&&!s.race&&["run","bike"].includes(s.sport)&&s.type==="easy"&&s.ph!=="taper"&&s.min>=25) {
       progressed=true; const extra=Math.min(5,Math.floor(s.min*.05)); if(extra>0)return {...item,min:s.min+extra,change:"Usulan progresi volume kecil; persetujuan diperlukan",summary:null,steps:[]};
     }
     return item;
   });
-  return {version:revision+1,createdAt:new Date().toISOString(),start:today,end:last,readiness:r,items,approved:false};
+  return {version:revision+1,createdAt:new Date().toISOString(),start:today,end:last,readiness:r,items,approved:false,...(scheduled?{schedule:{...scheduled.report,actualSessions:items.filter(x=>x.race||x.min>0&&x.type!=="rest").length,actualMinutes:items.reduce((n,x)=>n+(Number.isFinite(x.min)&&x.type!=="rest"?x.min:0),0)}}:{})};
 }
 // Strict workout compiler: explicitly supported sessions only; no guessing a complex prescription.
 export function workoutSteps(s) {
@@ -138,4 +140,84 @@ export function matchCandidates(sessions,activities,matches={}){
 export function trainingLoad(logs,today){
  const recent=logs.filter(x=>x.date>=addDays(today,-6)&&x.date<=today&&Number.isFinite(x.rpe)&&x.rpe>=1&&x.rpe<=10&&Number.isFinite(x.minutes)&&x.minutes>0);
  return {sessionRpeLoad:recent.reduce((n,x)=>n+x.rpe*x.minutes,0),sessions:recent.length};
+}
+
+
+// Availability is a ceiling, not a prescription. No extra sessions or added load.
+export const WEEKDAYS=["Senin","Selasa","Rabu","Kamis","Jumat","Sabtu","Minggu"];
+export const weekdayIndex=d=>(new Date(d+"T12:00:00").getDay()+6)%7;
+export function dayLabel(d){if(!/^\d{4}-\d{2}-\d{2}$/.test(d||""))return String(d||"");return WEEKDAYS[weekdayIndex(d)]+", "+d}
+export function validatePreferences(p){
+ const day=v=>v===null||Number.isInteger(v)&&v>=0&&v<7;
+ if(!p||!day(p.longRun)||!day(p.longRide)||!Array.isArray(p.restDays)||!p.restDays.length||p.restDays.length>6||p.restDays.some(v=>!Number.isInteger(v)||v<0||v>6))throw Error("Pilih minimal satu dan maksimal enam hari istirahat.");
+ const restDays=[...new Set(p.restDays)].sort((a,b)=>a-b);
+ if([p.longRun,p.longRide].some(v=>v!==null&&restDays.includes(v)))throw Error("Hari long run/ride tidak boleh bertabrakan dengan rest day.");
+ if(p.longRun!==null&&p.longRun===p.longRide)throw Error("Pilih hari berbeda untuk long run dan long ride, atau pilih fleksibel.");
+ if(!Number.isInteger(p.sessions)||p.sessions<1||p.sessions>14||p.sessions>2*(7-restDays.length))throw Error("Jumlah sesi 1–14 dan maksimal 2 per hari latihan.");
+ if(!Number.isFinite(p.hours)||p.hours<0.5||p.hours>40)throw Error("Waktu luang mingguan harus 0,5–40 jam.");
+ return {longRun:p.longRun,longRide:p.longRide,restDays,sessions:p.sessions,hours:p.hours};
+}
+const demanding=s=>["long","tempo","threshold","vo2","interval","racepace","test","brickrun","plyo"].includes(s.type)||s.race===true;
+const endurance=s=>["run","bike","swim"].includes(s.sport);
+const sourceDate=s=>s.sourceDate||s.date;
+export function schedulePreferences({today,sessions,preferences}){
+ const p=validatePreferences(preferences),last=addDays(today,6);
+ const dates=Array.from({length:7},(_,i)=>addDays(today,i));
+ const daySlots=new Map(dates.map(d=>[d,[]])),items=[],omitted=[],warnings=[];
+ const budget=Math.round(p.hours*60);
+ let count=0,mins=0;
+ const valid=s=>s&&typeof s.date==="string"&&(s.race||s.type!=="rest"&&Number.isFinite(s.min)&&s.min>0);
+ const active=sessions.filter(valid);
+ const already=active.filter(s=>s.completed&&s.date>=today&&s.date<=last);
+ for(const x of already){daySlots.get(x.date).push(x);count++;mins+=x.min||0}
+ const earlier=active.filter(s=>s.completed&&s.date===addDays(today,-1));
+ const todo=active.filter(s=>!s.completed&&s.date>=today&&s.date<=last);
+ const omit=(s,why)=>omitted.push({id:s.id,date:s.date,title:s.title||s.type,minutes:s.min,reason:why});
+ const put=(s,d)=>{
+  const m={...s,date:d,sourceDate:sourceDate(s),scheduleChange:d!==s.date?"Dipindah dari "+dayLabel(s.date):d!==sourceDate(s)?"Jadwal Advanced · asal "+dayLabel(sourceDate(s)):null};
+  daySlots.get(d).push(m);items.push(m);count++;mins+=s.min||0;
+ };
+ // A race has a fixed date and unknown duration; never move or silently discard it.
+ for(const x of todo.filter(s=>s.race)){
+  put(x,x.date);warnings.push("Race "+dayLabel(x.date)+" tetap pada tanggal asli; durasi race belum diketahui dan tidak termasuk estimasi.");
+  if(p.restDays.includes(weekdayIndex(x.date)))warnings.push("Race bertabrakan dengan rest day pilihan; ubah preferensi bila diperlukan.");
+ }
+ const queue=todo.filter(s=>!s.race),grouped=new Set();
+ const units=[];
+ // Brick run stays paired with its original ride; no isolated brick run or shifted pair.
+ for(const x of queue.filter(s=>s.type==="brickrun")){
+  const ride=queue.find(y=>y.date===x.date&&y.sport==="bike"&&!grouped.has(y.id));
+  grouped.add(x.id);if(!ride){omit(x,"Pasangan brick ride tidak tersedia; perlu review manual.");continue}
+  grouped.add(ride.id);units.push({members:[ride,x],fixed:true,rank:1});
+ }
+ for(const x of queue.filter(s=>!grouped.has(s.id))){
+  const isLong=x.type==="long"&&["run","bike"].includes(x.sport);
+  const wanted=isLong?(x.sport==="run"?p.longRun:p.longRide):null;
+  units.push({members:[x],wanted,fixed:x.ph==="race"||x.ph==="taper"||demanding(x)&&!isLong,rank:isLong?0:demanding(x)?2:endurance(x)?3:x.type==="strength"?4:5});
+ }
+ units.sort((a,b)=>a.rank-b.rank||a.members[0].date.localeCompare(b.members[0].date));
+ const phaseFor=d=>active.find(x=>x.ph&&x.date===d)?.ph;
+ for(const u of units){
+  const first=u.members[0],cost=u.members.reduce((n,x)=>n+x.min,0),hasDemand=u.members.some(demanding),hasStrength=u.members.some(s=>s.type==="strength"||s.type==="plyo");
+  if(count+u.members.length>p.sessions||mins+cost>budget){u.members.forEach(x=>omit(x,"Batas jumlah sesi atau waktu luang 7 hari tercapai; durasi tidak dipotong paksa."));continue}
+  let choices=u.fixed?[first.date]:dates.slice().sort((a,b)=>Math.abs(dates.indexOf(a)-dates.indexOf(first.date))-Math.abs(dates.indexOf(b)-dates.indexOf(first.date))||a.localeCompare(b));
+  if(u.wanted!=null)choices=choices.filter(d=>weekdayIndex(d)===u.wanted);
+  const selected=choices.find(d=>{
+   if(p.restDays.includes(weekdayIndex(d)))return false;
+   const same=daySlots.get(d);if(!same||same.some(x=>x.race)||same.length+u.members.length>2)return false;
+   if(first.ph&&phaseFor(d)&&phaseFor(d)!==first.ph)return false;
+   if(u.members.some(x=>endurance(x)&&same.some(y=>endurance(y))))return false;
+   if(hasDemand&&same.some(x=>demanding(x)||x.type==="strength")||hasStrength&&same.some(demanding))return false;
+   const before=daySlots.get(addDays(d,-1))||earlier.filter(x=>x.date===addDays(d,-1)),after=daySlots.get(addDays(d,1))||[];
+   if(hasDemand&&(before.some(demanding)||after.some(demanding)))return false;
+   if(hasStrength&&after.some(x=>x.sport==="run"&&x.type==="long"))return false;
+   if(u.members.some(x=>x.sport==="run"&&x.type==="long")&&before.some(x=>x.type==="strength"||x.type==="plyo"))return false;
+   return true;
+  });
+  if(!selected){u.members.forEach(x=>omit(x,u.wanted!=null?"Hari long pilihan tidak tersedia dengan rest day, fase, dan jarak sesi berat.":"Tidak ada slot aman; sesi tidak dipaksakan."));continue}
+  u.members.forEach(x=>put(x,selected));
+ }
+ const restDates=dates.filter(d=>!daySlots.get(d).length);
+ if(count>p.sessions||mins>budget)warnings.push("Sesi selesai/race yang tidak boleh diubah sudah melampaui preferensi; tidak ada tambahan sesi yang dipaksakan.");
+ return {items:items.sort((a,b)=>a.date.localeCompare(b.date)),report:{preferences:p,omitted,warnings,restDates,plannedSessions:count,plannedMinutes:mins,completedSessions:already.length,completedMinutes:already.reduce((n,x)=>n+(x.min||0),0)}};
 }
