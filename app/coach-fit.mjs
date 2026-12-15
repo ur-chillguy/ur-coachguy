@@ -44,7 +44,7 @@ export function zipFiles(entries){
   for(const e of entries){
     const name=bytes(e.name),d=e.data,crc=crc32(d),size=d.length;
     const l=Uint8Array.from([80,75,3,4,20,0,0,0,0,0,0,0,33,0,...le(crc,4),...le(size,4),...le(size,4),...le(name.length,2),0,0,...name]);
-    const c=Uint8Array.from([80,75,1,2,20,0,20,0,0,0,0,0,0,0,33,0,...le(crc,4),...le(size,4),...le(size,4),...le(name.length,2),0,0,0,0,0,0,0,0,0,0,...le(offset,4),...name]);
+    const c=Uint8Array.from([80,75,1,2,20,0,20,0,0,0,0,0,0,0,33,0,...le(crc,4),...le(size,4),...le(size,4),...le(name.length,2),...le(0,2),...le(0,2),...le(0,2),...le(0,2),...le(0,4),...le(offset,4),...name]);
     local.push(l,d);central.push(c);offset+=l.length+d.length;centralSize+=c.length;
   }
   const end=Uint8Array.from([80,75,5,6,0,0,0,0,...le(entries.length,2),...le(entries.length,2),...le(centralSize,4),...le(offset,4),0,0]);
