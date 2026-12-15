@@ -25,7 +25,7 @@ export function readiness({today,feedback=[],wellness=null,logs=[]}) {
   const recent=feedback.filter(x=>x.date>=addDays(today,-2)&&x.date<=today);
   const flags=[]; const critical=recent.find(x=>x.pain||x.ill||x.redFlag);
   if(critical) return {status:"stop",flags:["Nyeri/gejala sakit dilaporkan; jangan otomatis mengganti dengan sesi berat."],action:"rest"};
-  const high=recent.some(x=>x.fatigue==="high" || Number(x.rpe)>=8 && (!Array.isArray(x.target)||Number(x.rpe)>x.target[1]));
+  const high=recent.some(x=>x.fatigue==="high" || Number(x.rpe)>=8 && (!Array.isArray(x.target)||Number(x.rpe)>x.target[1])) || logs.some(x=>x.date>=addDays(today,-2)&&x.date<=today&&Number.isFinite(x.rpe)&&Array.isArray(x.target)&&x.rpe>x.target[1]&&x.rpe>=7);
   if(high) flags.push("Usaha/kelelahan tinggi dalam 48 jam terakhir");
   const date=wellness?.date;
   const fresh=!!date&&date>=addDays(today,-1)&&date<=today;
@@ -48,7 +48,7 @@ export function makeDraft({today,sessions,feedback=[],wellness=null,logs=[],revi
   let reduced=false, progressed=false;
   const items=sessions.filter(s=>s.date>=today&&s.date<=last&&!s.completed).sort((a,b)=>a.date.localeCompare(b.date)).map(s=>{
     const item={...s,originalMinutes:s.min,originalType:s.type,change:null};
-    if(r.action==="rest" && s.date<=addDays(today,1)) return {...item,min:0,type:"rest",title:"Istirahat",race:false,change:"Sinyal nyeri/sakit; evaluasi sebelum kembali latihan",summary:null,steps:[]};
+    if(r.action==="rest") return {...item,min:0,type:"rest",title:"Istirahat",race:false,change:"Tahan sesi sampai check-in dan evaluasi ulang kondisi",summary:null,steps:[]};
     if(r.action==="reduce" && !s.race && ["run","bike","swim"].includes(s.sport) && s.date<=addDays(today,1) && s.min>=15) {
       reduced=true; return {...item,min:Math.min(40,Math.max(10,Math.floor(s.min*.6/5)*5)),type:"recovery",title:"Recovery "+s.sport,change:"Kurangi beban setelah feedback/recovery",summary:null,steps:[],xrpe:[2,3]};
     }
@@ -112,6 +112,7 @@ export function applyTargets(steps,session,{targets="open"}={}){
 }
 export function reduceFromFeedback(draft,{sessionId,action,today}){
   if(!draft||draft.start!==today)throw Error("Buat draft terbaru dahulu");
+  if(draft.readiness?.status==="stop"&&action!=="rest")throw Error("Sesi berat maupun recovery ditahan sampai evaluasi ulang");
   if(!["recovery","rest"].includes(action))throw Error("AI hanya dapat mengusulkan penurunan beban");
   const current=draft.items.find(x=>x.id===sessionId);
   if(!current||current.date<today||current.race||current.type==="rest")throw Error("Sesi tidak dapat diubah");
@@ -122,4 +123,19 @@ export function reduceFromFeedback(draft,{sessionId,action,today}){
 export function activityStats(rows,today){
   const recent=rows.filter(a=>a.date>=addDays(today,-6)&&a.date<=today);
   return {sessions:recent.length,minutes:recent.reduce((n,a)=>n+(Number.isFinite(a.minutes)?a.minutes:0),0),distanceKm:recent.reduce((n,a)=>n+(Number.isFinite(a.distanceM)?a.distanceM:0),0)/1000};
+}
+
+// Never infer completion or RPE from an activity unless the athlete confirms the match.
+export function matchCandidates(sessions,activities,matches={}){
+ const used=new Set(Object.values(matches).map(x=>x.activityId));
+ const pool=sessions.filter(s=>!s.completed&&s.type!=="rest"&&!s.race&&!matches[s.id]);
+ return pool.flatMap(s=>{
+   const a=activities.filter(a=>!used.has(a.id)&&a.date===s.date&&a.sport===s.sport&&Number.isFinite(a.minutes)&&a.minutes>0);
+   if(a.length!==1||pool.filter(x=>x.date===s.date&&x.sport===s.sport).length!==1)return [];
+   return [{session:s,activity:a[0],durationRatio:s.min>0?a[0].minutes/s.min:null}];
+ }).sort((a,b)=>b.session.date.localeCompare(a.session.date));
+}
+export function trainingLoad(logs,today){
+ const recent=logs.filter(x=>x.date>=addDays(today,-6)&&x.date<=today&&Number.isFinite(x.rpe)&&x.rpe>=1&&x.rpe<=10&&Number.isFinite(x.minutes)&&x.minutes>0);
+ return {sessionRpeLoad:recent.reduce((n,x)=>n+x.rpe*x.minutes,0),sessions:recent.length};
 }
