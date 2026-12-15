@@ -2473,7 +2473,7 @@ function load() {
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.p) return s; } catch (e) {}
   return null;
 }
-function save() { try { localStorage.setItem(KEY, JSON.stringify({ ...S, modal: null, errors: [], confirmReset: false, toast: null })); } catch (e) {} }
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ ...S, modal: null, errors: [], confirmReset: false, toast: null })); } catch (e) {} window.coachLegacy?.changed(); }
 let S = load() || fresh();
 S.plogs = S.plogs || {}; S.checks = S.checks || {}; if (S.plan === undefined) S.plan = null;
 if (S.today.date !== TODAY) S.today = blankDay(TODAY, S.p.weight, (S.today.tom || []).map((x) => ({ ...x })));
@@ -3284,6 +3284,7 @@ function render(keep) {
   if (S.view === 'app' && S.tab === 'makro') renderOut();
   renderModal(keep);
   if (S.toast) setTimeout(() => { S.toast = null; }, 0);
+  window.coachLegacy?.changed();
 }
 const toTop = () => window.scrollTo(0, 0);
 const ACT = {
@@ -3457,7 +3458,34 @@ function demoLogs() {
 }
 render();
 </script>
-<script>window.coachLegacySummary = (p,s,plan) => PL.summary(p,s,plan);</script>
+<script>
+window.coachLegacySummary = (p,s,plan) => PL.summary(p,s,plan);
+window.coachLegacy = (() => {
+ let pending = null;
+ function changed() { if (pending !== null) clearTimeout(pending); pending=setTimeout(()=>{pending=null;document.dispatchEvent(new Event("coach:legacy-change"));},0); }
+ function state(){return S}
+ function mount(tab){if(S.view==='app'&&['profil','strength','makro','jadwal'].includes(tab))S.tab=tab;render()}
+ function openSession(id){if(S.plan&&sessById(id))ACT.sess({dataset:{id}})}
+ function insights(){
+  if(S.view!=='app'||!S.p||!S.p.weight||!S.p.height)return null;
+  const p=S.p, plan=S.plan, ec=L.eventCheck(p), hr=L.hrInfo(p);
+  const sports=sel().map(k=>{const v=L.level(k,p);return {sport:k,name:SN(k),level:v?.lv||'',why:v?.why||''}});
+  const vdot=p.sports.run?L.runVdot(p):null, css=p.sports.swim?L.cssPace(p.swim.t400,p.swim.t200):null, vo=L.vo2Best(p);
+  const wi=plan?Math.max(0,Math.min(PL.weekIndex(plan,TODAY),plan.skel.length-1)):null,w=wi==null?null:plan.weeks[wi];
+  const last=plan?Object.values(plan.evals||{}).sort((a,b)=>b.wi-a.wi)[0]:null;
+  const xp=PL.xp(p,plan,S.plogs||{},S.checks||{});
+  const goal=ec?ec.ev.n:({fit:'Kebugaran umum',comp:'Komposisi tubuh',perf:'Performa'}[p.goalNoEvent]||'Latihan tanpa event');
+  return {name:p.name||'Atlet',sports,goal,event:ec?{date:p.event.date,weeks:ec.wk,need:ec.need,pred:ec.pred?L.fmtTime(ec.pred):null,target:ec.target?L.fmtTime(ec.target):null,hot:ec.hot}:null,phase:w?{name:PL.PH[w.ph]?.n,description:PL.PH[w.ph]?.d,week:wi+1,total:plan.skel.length,kind:PL.KIND[w.kind],timeline:plan.skel.map(x=>({phase:x.ph,kind:plan.weeks[x.i]?.kind||plan.force[x.i]||x.kind}))}:null,level:{number:xp.lv,title:xp.title,total:xp.total},recentEval:last&&!last.nolog?{week:last.wi+1,completion:Math.round(last.comp*100),done:last.done,planned:last.planned,decision:PL.DEC[last.dec]?.n}:null,metrics:{vdot:vdot?Math.round(vdot.v*10)/10:null,vdotSource:vdot?.src||null,ftp:p.sports.bike&&+p.bike.ftp>0?+p.bike.ftp:null,css:css?L.fmtTime(css):null,vo2:vo?Math.round(vo.v*10)/10:null,vo2Source:vo?.label||null,hrMethod:hr.rpeOnly?'RPE (obat penurun HR)':hr.method||null,hrZones:hr.zones||[]},health:{screening:p.parq?.some(x=>x===true),pregnant:p.pregnant===true},body:{weight:+p.weight,bmr:Math.round(L.bmrOf(p).v)}};
+ }
+ function nutrition(sessions){
+  if(S.view!=='app'||!S.p.weight||!S.p.height)return null;
+  const valid=sessions.filter(s=>!s.race&&s.type!=='rest'&&s.min>0&&['run','bike','swim','str'].includes(s.sport)).map(s=>({sport:s.sport,min:s.min,rpe:Array.isArray(s.xrpe)?(s.xrpe[0]+s.xrpe[1])/2:4}));
+  const v=L.dayTargets(pW(),valid);
+  return {kcal:v.kcal,protein:v.P,carb:v.C,fat:v.F,notes:(v.notes||[]).map(x=>x.t)};
+ }
+ return {state,mount,openSession,insights,nutrition,changed};
+})();
+</script>
 <script type="module">
 const mode=new URLSearchParams(location.search);if(mode.get("mode")==="advanced"||mode.get("coach")==="1"){import("./coach-ui.mjs?v=2.3.1").catch(()=>{const p=document.createElement("p");p.style.cssText="padding:15px;background:#ffc81e;color:#222";p.textContent="Mode Advanced belum dapat dimuat. Silakan refresh dengan koneksi aktif.";document.body.prepend(p)})}
 </script>
