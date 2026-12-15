@@ -25,7 +25,7 @@ export function readiness({today,feedback=[],wellness=null,logs=[]}) {
   const recent=feedback.filter(x=>x.date>=addDays(today,-2)&&x.date<=today);
   const flags=[]; const critical=recent.find(x=>x.pain||x.ill||x.redFlag);
   if(critical) return {status:"stop",flags:["Nyeri/gejala sakit dilaporkan; jangan otomatis mengganti dengan sesi berat."],action:"rest"};
-  const high=recent.some(x=>Number(x.rpe)>=8 || x.fatigue==="high");
+  const high=recent.some(x=>x.fatigue==="high" || Number(x.rpe)>=8 && (!Array.isArray(x.target)||Number(x.rpe)>x.target[1]));
   if(high) flags.push("Usaha/kelelahan tinggi dalam 48 jam terakhir");
   const date=wellness?.date;
   const fresh=!!date&&date>=addDays(today,-1)&&date<=today;
@@ -34,7 +34,7 @@ export function readiness({today,feedback=[],wellness=null,logs=[]}) {
   const baseline=fresh?finite(wellness.hrvBaseline):null;
   const resting=fresh?finite(wellness.rhr):null;
   const rhrBase=fresh?finite(wellness.rhrBaseline):null;
-  if(sleep!==null&&sleep>0&&sleep<21600) flags.push("Tidur kurang dari 6 jam");
+  if(sleep!==null&&sleep>=0&&sleep<21600) flags.push("Tidur kurang dari 6 jam");
   if(hrv!==null&&baseline!==null&&baseline>0&&hrv<baseline*.8) flags.push("HRV di bawah baseline pribadi");
   if(resting!==null&&rhrBase!==null&&resting>=rhrBase+5) flags.push("HR istirahat di atas baseline pribadi");
   if(high||flags.length>=2) return {status:"low",flags,action:"reduce"};
@@ -48,8 +48,8 @@ export function makeDraft({today,sessions,feedback=[],wellness=null,logs=[],revi
   let reduced=false, progressed=false;
   const items=sessions.filter(s=>s.date>=today&&s.date<=last&&!s.completed).sort((a,b)=>a.date.localeCompare(b.date)).map(s=>{
     const item={...s,originalMinutes:s.min,originalType:s.type,change:null};
-    if(r.action==="rest" && s.date<=addDays(today,1) && !s.race) return {...item,min:0,type:"rest",title:"Istirahat",change:"Sinyal nyeri/sakit; evaluasi sebelum kembali latihan",summary:null,steps:[]};
-    if(r.action==="reduce" && !reduced && !s.race && ["run","bike","swim"].includes(s.sport) && s.date<=addDays(today,1) && s.min>=15) {
+    if(r.action==="rest" && s.date<=addDays(today,1)) return {...item,min:0,type:"rest",title:"Istirahat",race:false,change:"Sinyal nyeri/sakit; evaluasi sebelum kembali latihan",summary:null,steps:[]};
+    if(r.action==="reduce" && !s.race && ["run","bike","swim"].includes(s.sport) && s.date<=addDays(today,1) && s.min>=15) {
       reduced=true; return {...item,min:Math.min(40,Math.max(10,Math.floor(s.min*.6/5)*5)),type:"recovery",title:"Recovery "+s.sport,change:"Kurangi beban setelah feedback/recovery",summary:null,steps:[],xrpe:[2,3]};
     }
     if(r.action==="progress"&&!progressed&&!s.race&&["run","bike"].includes(s.sport)&&s.type==="easy"&&s.ph!=="taper"&&s.min>=25) {
@@ -89,10 +89,37 @@ export function workoutSteps(s) {
   if(notes)out.filter(x=>x.intensity==="active").forEach(x=>x.notes=notes);
   return out;
 }
-export function exportPreview(draft){
-  return draft.items.map(s=>{try{return {session:s,steps:workoutSteps(s),supported:true};}catch(e){return {session:s,supported:false,reason:e.message};}});
+export function exportPreview(draft,options={}){
+  return draft.items.map(s=>{try{return {session:s,steps:applyTargets(workoutSteps(s),s,options),supported:true};}catch(e){return {session:s,supported:false,reason:e.message};}});
 }
 export function assertApproved(draft,today){
   if(!draft?.approved||draft.start!==today||!Array.isArray(draft.items)||!draft.items.length)throw Error("Setujui ulang rencana 7 hari yang aktif");
   return draft;
+}
+
+// Use actual device zones only if the athlete explicitly selects that target mode.
+export function applyTargets(steps,session,{targets="open"}={}){
+  const hard=["tempo","threshold","vo2","interval","racepace","opener"].includes(session.type);
+  const zones={tempo:3,threshold:4,vo2:5,interval:5,racepace:0,opener:0,easy:2,long:2,recovery:1};
+  return steps.map(s=>{
+    const next={...s};
+    if(targets==="open"||session.sport==="swim"||hard&&targets==="hr")return next;
+    if(targets==="hr"&&session.sport==="run"||targets==="power"&&session.sport==="bike"){
+      const z=s.intensity==="active"?zones[session.type]:s.intensity==="rest"?1:1;
+      if(z)Object.assign(next,{target:targets,zone:z});
+    }return next;
+  });
+}
+export function reduceFromFeedback(draft,{sessionId,action,today}){
+  if(!draft||draft.start!==today)throw Error("Buat draft terbaru dahulu");
+  if(!["recovery","rest"].includes(action))throw Error("AI hanya dapat mengusulkan penurunan beban");
+  const current=draft.items.find(x=>x.id===sessionId);
+  if(!current||current.date<today||current.race||current.type==="rest")throw Error("Sesi tidak dapat diubah");
+  const items=draft.items.map(x=>x.id!==sessionId?x:action==="rest"?{...x,min:0,type:"rest",title:"Istirahat",change:"Usulan coach: istirahat",summary:null,steps:[]}:{...x,min:Math.min(40,Math.floor(x.min*.6)),type:"recovery",title:"Recovery "+x.sport,summary:null,steps:[],xrpe:[2,3],change:"Usulan coach: penurunan beban"});
+  if(action==="recovery"&&(!["run","bike","swim"].includes(current.sport)||current.min<10))throw Error("Pilih istirahat untuk sesi ini");
+  return {...draft,items,version:draft.version+1,createdAt:new Date().toISOString(),approved:false};
+}
+export function activityStats(rows,today){
+  const recent=rows.filter(a=>a.date>=addDays(today,-6)&&a.date<=today);
+  return {sessions:recent.length,minutes:recent.reduce((n,a)=>n+(Number.isFinite(a.minutes)?a.minutes:0),0),distanceKm:recent.reduce((n,a)=>n+(Number.isFinite(a.distanceM)?a.distanceM:0),0)/1000};
 }
