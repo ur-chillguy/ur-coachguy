@@ -352,7 +352,7 @@ details.opt summary{cursor:pointer;font-weight:500;color:var(--asphalt-2);paddin
 .logo{display:inline-flex;align-items:center;gap:8px;color:var(--asphalt);text-decoration:none}
 .logo svg{width:26px;height:21px;flex:none}
 .logo .wm{font:800 21px/1 var(--cond);letter-spacing:.1px}
-.brand .beta{font-size:12.5px;font-weight:600;color:var(--asphalt-2);background:var(--paper);border-radius:999px;padding:3px 10px;box-shadow:inset 0 0 0 1px var(--line)}
+.brand .version{font-size:10px;font-weight:500;color:var(--asphalt-2);letter-spacing:.05em}.brand .mode-link{font-size:11px;text-decoration:none;color:var(--asphalt-2);white-space:nowrap;margin-right:8px}
 .igbtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:999px;padding:11px 18px;font-weight:600;font-size:15px;text-decoration:none;background:var(--asphalt);color:#fff}
 .igbtn svg{width:16px;height:16px}
 .credits .igbtn{background:var(--marking);color:var(--asphalt);margin-top:6px}
@@ -372,7 +372,7 @@ const IG_ICO = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11L11 5M
 const igBtn = (label) => `<a class="igbtn" href="${IG_URL}" target="_blank" rel="noopener noreferrer">${esc(label || 'Instagram @ur.chillguy')}${IG_ICO}</a>`;
 function brandBar() {
   const inner = `${LOGO_SVG}<span class="wm">ur.coachguy</span>`;
-  return `<header class="brand"><div class="in">${PUB ? `<a class="logo" href="../" aria-label="ur.coachguy, ke halaman produk">${inner}</a>` : `<span class="logo" aria-label="ur.coachguy">${inner}</span>`}<span class="beta">beta</span></div></header>`;
+  return `<header class="brand"><div class="in">${PUB ? `<a class="logo" href="../" aria-label="ur.coachguy, ke halaman produk">${inner}</a>` : `<span class="logo" aria-label="ur.coachguy">${inner}</span>`}<span><a class="mode-link" href="./?mode=advanced">Advanced ↗</a><span class="version">v1.0</span></span></div></header>`;
 }
 /* ===== Exercise library =====
    eq: 'bw' = tanpa alat / band / palang, 'db' = dumbbell + bangku, 'gym' = mesin/barbell
@@ -2523,7 +2523,7 @@ function vWelcome() {
     <section class="bib" aria-label="ur.coachguy">
       <div class="bib-band">${['run', 'bike', 'swim', 'str'].map((k) => `<i style="background:${SP[k].c}"></i>`).join('')}</div>
       <i class="pin l"></i><i class="pin r"></i>
-      <div class="bib-top"><span>Training planner</span><span>beta</span></div>
+      <div class="bib-top"><span>Training planner</span><span style="font-size:10px">v1.0</span></div>
       <div class="bib-num word">Latihan dari<br>data kamu sendiri</div>
       <div class="bib-tab"><span class="small muted">Lari, sepeda, renang, triathlon, duathlon, dan strength</span></div>
     </section>
@@ -2535,7 +2535,7 @@ function vWelcome() {
       <button class="btn" data-act="start">Mulai</button>
       <button class="btn alt" data-act="demo">Coba dengan data contoh</button>
     </div>
-    ${PUB ? '<p class="foot">Versi beta, gratis. Saran dan masukan: DM Instagram @ur.chillguy. Program ini bukan pengganti saran dokter.</p>' : `<p class="foot">Prototipe pribadi. Gambar latihan diambil dari panduan TITAN Challenge 2024 (2NineFit) dan ilustrasi pihak ketiga di dalamnya, jadi file ini tidak untuk dipublikasikan.</p>`}
+    ${PUB ? '<p class="foot">Saran dan masukan: DM Instagram @ur.chillguy. Program ini bukan pengganti saran dokter.</p>' : `<p class="foot">Prototipe pribadi. Gambar latihan diambil dari panduan TITAN Challenge 2024 (2NineFit) dan ilustrasi pihak ketiga di dalamnya, jadi file ini tidak untuk dipublikasikan.</p>`}
   </div>`;
 }
 
@@ -2598,7 +2598,7 @@ const CREDITS = [
   ['Strength', ['Latihan beban berat 2–3× per minggu memperbaiki ekonomi lari dan performa sepeda pada atlet endurance (Rønnestad & Mujika, 2014; Beattie dkk., 2014).', ...(PUB ? [] : ['Gerakan yang tidak ada di panduan TITAN belum punya gambar.'])], ''],
   ['Sumber program', ['TITAN Challenge 2024 oleh 2NineFit (Bobby Ida).', PUB ? 'Ketuk gerakan untuk melihat foto, cara melakukan, dan alternatifnya.' : 'Ketuk gerakan untuk melihat gambar, cara melakukan, dan alternatifnya.'], ''],
   ['Makro dan energi', ['BMR: Mifflin-St Jeor, atau Katch-McArdle kalau % lemak diisi.', 'Aktivitas harian: faktor 1,4–1,8.', 'Kalori latihan: MET dari Compendium of Physical Activities × berat × durasi.', 'Karbo per kg mengikuti beban latihan (ACSM/AND/DC 2016): 3–5 g istirahat, 5–7 g sekitar 1 jam, 6–10 g untuk 1–3 jam, 8–12 g di atas 4 jam.', 'Protein 2,0 g/kg untuk semua tujuan, +0,2 di usia 50+. Manfaat rata-rata untuk massa otot mulai mendatar di sekitar 1,6 g/kg (Morton dkk., 2018); 2,0 g/kg ada di ujung atas rentang 1,4–2,0 g/kg yang disarankan ISSN (Jäger dkk., 2017).', 'Lemak minimal 20% energi.', 'Energi tersisa untuk tubuh dijaga minimal 30 kkal per kg massa bebas lemak (risiko RED-S).', 'Koreksi mingguan memakai tren berat rata-rata 7 hari.'], 'Prototipe ini bukan pengganti ahli gizi.'],
-  PUB ? ['Catatan beta', ['Versi ini masih beta dan gratis. Foto gerakan berasal dari Free Exercise DB (domain publik, oleh yuhonas); gerakan yang belum ada fotonya memakai ikon sederhana. Video peragaan sedang disiapkan.', 'Data latihanmu hanya tersimpan di browser perangkat ini.'], 'Program ini bukan pengganti saran dokter. Kalau ada keluhan kesehatan, konsultasikan dulu sebelum menaikkan intensitas.'] : ['Catatan prototipe', ['Gambar latihan diambil dari panduan TITAN Challenge 2024 (2NineFit) dan ilustrasi pihak ketiga di dalamnya, jadi file ini tidak untuk dipublikasikan.'], ''],
+  PUB ? ['Catatan aplikasi', ['Foto gerakan berasal dari Free Exercise DB (domain publik, oleh yuhonas); gerakan yang belum ada fotonya memakai ikon sederhana. Video peragaan sedang disiapkan.', 'Data latihanmu hanya tersimpan di browser perangkat ini.'], 'Program ini bukan pengganti saran dokter. Kalau ada keluhan kesehatan, konsultasikan dulu sebelum menaikkan intensitas.'] : ['Catatan prototipe', ['Gambar latihan diambil dari panduan TITAN Challenge 2024 (2NineFit) dan ilustrasi pihak ketiga di dalamnya, jadi file ini tidak untuk dipublikasikan.'], ''],
 ];
 let crRAF = 0;
 function closeCredits() { cancelAnimationFrame(crRAF); const c = document.getElementById('credits'); if (c) c.remove(); document.body.style.overflow = S.modal ? 'hidden' : ''; const b = document.querySelector('[data-act="credits"]'); if (b) b.focus(); }
@@ -3458,6 +3458,8 @@ function demoLogs() {
 render();
 </script>
 <script>window.coachLegacySummary = (p,s,plan) => PL.summary(p,s,plan);</script>
-<script type="module" src="./coach-ui.mjs?v=2.2.2"></script>
+<script type="module">
+const mode=new URLSearchParams(location.search);if(mode.get("mode")==="advanced"||mode.get("coach")==="1"){import("./coach-ui.mjs?v=2.3.0").catch(()=>{const p=document.createElement("p");p.style.cssText="padding:15px;background:#ffc81e;color:#222";p.textContent="Mode Advanced belum dapat dimuat. Silakan refresh dengan koneksi aktif.";document.body.prepend(p)})}
+</script>
 </body>
 </html>
