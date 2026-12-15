@@ -1,17 +1,13 @@
-// ur.coachguy service worker: halaman dibuka dari jaringan dulu (supaya update langsung terasa), cadangan dari cache saat offline.
-const CACHE = 'ucg-v2-beta1';
-const CORE = ['./', './app/', './app/coach-core.mjs', './app/coach-ui.mjs', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting())); });
-self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('ucg-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
-self.addEventListener('fetch', (e) => {
-  const r = e.request;
-  if (r.method !== 'GET') return;
-  const same = new URL(r.url).origin === location.origin;
-  if (r.mode === 'navigate') {
-    e.respondWith(fetch(r).then((res) => { const cp = res.clone(); caches.open(CACHE).then((c) => c.put(r, cp)); return res; }).catch(() => caches.match(r).then((m) => m || caches.match('./app/'))));
-    return;
-  }
-  if (same || /fonts\.(googleapis|gstatic)\.com/.test(r.url)) {
-    e.respondWith(caches.match(r).then((m) => { const net = fetch(r).then((res) => { if (res.ok || res.type === 'opaque') { const cp = res.clone(); caches.open(CACHE).then((c) => c.put(r, cp)); } return res; }).catch(() => m); return m || net; }));
-  }
+// Coach 2.2: versioned cache, network-first for code, no cross-origin/private API caching.
+const CACHE='ucg-v2-beta22';
+const CORE=['./','./app/','./app/coach-core.mjs','./app/coach-ui.mjs','./app/coach-fit.mjs','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png'];
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('ucg-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{
+ const r=e.request,u=new URL(r.url);
+ if(r.method!=='GET'||u.origin!==location.origin)return;
+ if(r.mode==='navigate'||/\.(?:m?js|html|css|webmanifest)$/.test(u.pathname)){
+  e.respondWith((async()=>{const c=await caches.open(CACHE);try{const res=await fetch(r);if(res.ok)await c.put(r,res.clone());return res}catch{const m=await c.match(r,{ignoreSearch:true});return m||(r.mode==='navigate'?await c.match('./app/'):null)||new Response('Offline',{status:503})}})());return;
+ }
+ e.respondWith((async()=>{const c=await caches.open(CACHE);const m=await c.match(r);if(m)return m;try{const res=await fetch(r);if(res.ok)await c.put(r,res.clone());return res}catch{return new Response('Offline',{status:503})}})());
 });
